@@ -15,30 +15,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v7
 
       - name: Set up Python version
-        uses: actions/setup-python@v1
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.9'
+          python-version: '3.12'
+          cache: 'pip'
 
-      - name: Create and start virtual environment
+      - name: Create virtual environment and install dependencies
         run: |
-          python -m venv venv
-          source venv/bin/activate
-      
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-        
-      # Optional: Add step to run tests here (PyTest, Django test suites, etc.)
-      
+          python -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify app imports and serves index
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python -c "import app; r = app.app.test_client().get('/'); assert r.status_code == 200, f'Unexpected status: {r.status_code}'"
+
       - name: Upload artifact for deployment jobs
-        uses: actions/upload-artifact@v2
+        uses: actions/upload-artifact@v7
         with:
           name: python-app
           path: |
-            . 
+            .
             !venv/
+            !**/__pycache__/
 
   deploy:
     runs-on: ubuntu-latest
@@ -49,11 +55,11 @@ jobs:
 
     steps:
       - name: Download artifact from build job
-        uses: actions/download-artifact@v4.1.7
+        uses: actions/download-artifact@v8
         with:
           name: python-app
           path: .
-          
+
       - name: 'Deploy to Azure Web App'
         uses: azure/webapps-deploy@v2
         id: deploy-to-webapp
