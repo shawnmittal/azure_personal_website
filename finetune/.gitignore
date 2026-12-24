@@ -1,0 +1,25 @@
+# Fine-tuning checkpoints, merged weights, and exported ONNX artifacts
+outputs/
+checkpoints/
+artifacts/
+merged/
+merged_hf/
+onnx_raw/
+onnx_export/
+webgpu_onnx/
+wandb/
+runs/
+.cache/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Model weight binaries (never commit to the Flask web repo)
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.onnx_data
+*.onnx.data
+*.gguf
