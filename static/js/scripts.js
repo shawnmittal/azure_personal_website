@@ -5,6 +5,7 @@
     const input = document.getElementById('cmdInput');
     const acMenu = document.getElementById('acMenu');
     const themeMeta = document.querySelector('meta[name="theme-color"]');
+    const statusBadge = document.querySelector('.sb-model');
 
     if (!transcript || !input || !acMenu) return;
 
@@ -44,6 +45,17 @@
             .replace(/"/g, '&quot;');
     }
 
+    const MODEL_TIERS = {
+        fast: {
+            title: 'Load Fast (~255 MB · LFM2.5-350M)',
+            short: 'LFM2.5-350M (~255 MB, fastest)',
+        },
+        accurate: {
+            title: 'Load Accurate (~763 MB · Gemma 3 1B)',
+            short: 'Gemma 3 1B (~763 MB, highest accuracy)',
+        },
+    };
+
     const commands = {
         '/ask': {
             desc: 'Ask a tiny AI running in your browser',
@@ -52,11 +64,18 @@
                 return null;
             },
         },
+        '/model': {
+            desc: 'Choose or switch the in-browser AI model (fast / accurate)',
+            run: () => {
+                showModelPicker('/model');
+                return null;
+            },
+        },
         '/help': {
             desc: 'List available commands',
             run: () =>
-                '<p>Available commands: <strong>/ask</strong>, <strong>/about</strong>, <strong>/projects</strong>, <strong>/experience</strong>, <strong>/education</strong>, <strong>/offline</strong>, <strong>/contact</strong>, <strong>/theme</strong>, <strong>/clear</strong>, <strong>/reset</strong>.</p>' +
-                '<p>Or just type a question to ask the in-browser AI (<strong>Esc</strong> stops an answer).</p>' +
+                '<p>Available commands: <strong>/ask</strong>, <strong>/model</strong>, <strong>/about</strong>, <strong>/projects</strong>, <strong>/experience</strong>, <strong>/education</strong>, <strong>/offline</strong>, <strong>/contact</strong>, <strong>/theme</strong>, <strong>/clear</strong>, <strong>/reset</strong>.</p>' +
+                '<p>Or just type a question to ask the in-browser WebGPU AI (<strong>Esc</strong> stops an answer).</p>' +
                 '<p>Tips: press <strong>/</strong> to focus the prompt, <strong>Tab</strong> to autocomplete, and <strong>↑/↓</strong> for history.</p>',
         },
         '/about': {
@@ -132,17 +151,35 @@
         return section.querySelector('.turn-out');
     }
 
-    // --- In-browser AI (static/js/llm-worker.js) ---
-    // Nothing is downloaded until the visitor presses the load button.
+    // --- In-browser WebGPU AI (static/js/llm-worker.js) ---
+    // Nothing is downloaded until the visitor explicitly clicks a model button.
     const AI_DISCLAIMER =
-        'Answers come from a tiny AI model running in your browser and may be wrong.';
-    const ai = { state: 'idle', worker: null, out: null, status: null, pending: null, text: '' };
+        'Answers come from a small AI model running locally in your browser and may be inaccurate.';
+    const ai = {
+        state: 'idle',
+        tier: 'fast',
+        label: null,
+        worker: null,
+        out: null,
+        status: null,
+        pending: null,
+        text: '',
+    };
+
+    function updateStatusBadge(badgeText) {
+        if (!statusBadge) return;
+        statusBadge.textContent = badgeText ? `agy · ${badgeText}` : 'agy · shawn-mittal';
+    }
 
     function ask(question) {
         const label = question || '/ask';
         if (ai.state === 'ready') {
             if (question) sendQuestion(question, appendTurn(label, ''));
-            else appendTurn(label, '<p>The model is loaded. Type a question and press Enter.</p>');
+            else
+                appendTurn(
+                    label,
+                    `<p>Active model: <strong>${escapeHtml(ai.label)}</strong>. Type a question and press Enter (or use <strong>/model</strong> to switch).</p>`
+                );
         } else if (ai.state === 'busy') {
             appendTurn(label, '<p>Still answering the last question. Press <strong>Esc</strong> to stop it.</p>');
         } else if (ai.state === 'loading') {
@@ -154,34 +191,97 @@
         }
     }
 
+    function renderChoiceButtons(statusEl, onPick) {
+        const wrap = document.createElement('span');
+        wrap.className = 'ai-model-choices';
+        Object.entries(MODEL_TIERS).forEach(([tierKey, info]) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'slash-chip';
+            btn.dataset.tier = tierKey;
+            btn.textContent = info.title;
+            btn.addEventListener('click', () => onPick(tierKey));
+            wrap.appendChild(btn);
+        });
+        statusEl.textContent = '';
+        statusEl.appendChild(wrap);
+        wrap.querySelector('button')?.focus();
+    }
+
     function offerModel(question, label) {
         const out = appendTurn(
             label,
-            `<p>${AI_DISCLAIMER}</p>` +
-                '<p class="ai-status"><button class="slash-chip" type="button">Load model (about 300 MB, cached after the first time)</button></p>'
+            `<p>${AI_DISCLAIMER} Cached in your browser after the first download.</p><p class="ai-status"></p>`
         );
         const status = out.querySelector('.ai-status');
-        const button = status.querySelector('button');
-        button.addEventListener('click', () => {
+        renderChoiceButtons(status, (tierKey) => {
             if (ai.state !== 'idle') {
-                status.textContent = 'The model is already loading or loaded.';
+                status.textContent = 'A model is already loading or loaded.';
                 return;
             }
             ai.pending = question ? { question, out } : null;
-            loadModel(status);
+            loadModel(status, tierKey);
             input.focus();
         });
-        button.focus();
     }
 
-    function loadModel(status) {
+    function switchModel(tierKey, cmdLabel) {
+        if (!MODEL_TIERS[tierKey]) {
+            appendTurn(
+                cmdLabel,
+                '<p>Unknown model tier. Choose <strong>/model fast</strong> (~255 MB LFM2.5-350M) or <strong>/model accurate</strong> (~763 MB Gemma 3 1B).</p>'
+            );
+            return;
+        }
+        if (ai.state === 'ready' && ai.tier === tierKey) {
+            appendTurn(cmdLabel, `<p>Already running <strong>${escapeHtml(ai.label)}</strong>.</p>`);
+            return;
+        }
+        if (ai.worker) {
+            ai.worker.terminate();
+            ai.worker = null;
+        }
+        ai.pending = null;
+        ai.state = 'idle';
+        updateStatusBadge(null);
+
+        const out = appendTurn(cmdLabel, `<p>${AI_DISCLAIMER}</p><p class="ai-status"></p>`);
+        const status = out.querySelector('.ai-status');
+        loadModel(status, tierKey);
+    }
+
+    function showModelPicker(cmdLabel) {
+        const currentLine =
+            ai.state === 'ready'
+                ? `Active model: <strong>${escapeHtml(ai.label)}</strong>.`
+                : 'No model loaded yet (nothing downloads until you pick one).';
+        const out = appendTurn(cmdLabel, `<p>${currentLine} ${AI_DISCLAIMER}</p><p class="ai-status"></p>`);
+        const status = out.querySelector('.ai-status');
+        renderChoiceButtons(status, (tierKey) => {
+            if (ai.state === 'ready' && ai.tier === tierKey) {
+                status.textContent = `Already running ${ai.label}.`;
+                return;
+            }
+            if (ai.worker) {
+                ai.worker.terminate();
+                ai.worker = null;
+            }
+            ai.pending = null;
+            ai.state = 'idle';
+            loadModel(status, tierKey);
+            input.focus();
+        });
+    }
+
+    function loadModel(status, tierKey = 'fast') {
         ai.state = 'loading';
+        ai.tier = tierKey;
         ai.status = status;
-        status.textContent = 'Starting…';
+        status.textContent = `Starting ${MODEL_TIERS[tierKey].short}…`;
         ai.worker = new Worker(workerUrl, { type: 'module' });
         ai.worker.addEventListener('message', ({ data }) => onWorkerMessage(data));
         ai.worker.addEventListener('error', () => failModel());
-        ai.worker.postMessage({ type: 'load' });
+        ai.worker.postMessage({ type: 'load', tier: tierKey });
     }
 
     function onWorkerMessage(msg) {
@@ -189,10 +289,13 @@
             const pct = Math.min(100, Math.floor((msg.loaded / msg.total) * 100));
             const filled = Math.floor(pct / 5);
             ai.status.textContent =
-                pct < 100 ? `[${'█'.repeat(filled)}${'░'.repeat(20 - filled)}] ${pct}%` : 'Warming up…';
+                pct < 100 ? `[${'█'.repeat(filled)}${'░'.repeat(20 - filled)}] ${pct}%` : 'Compiling WebGPU shaders…';
         } else if (msg.type === 'ready') {
             ai.state = 'ready';
-            ai.status.textContent = 'Model ready, running on your device.';
+            ai.tier = msg.tier;
+            ai.label = msg.label;
+            updateStatusBadge(msg.badge);
+            ai.status.textContent = `${msg.label} ready (${msg.dtype} on WebGPU).`;
             const pending = ai.pending;
             ai.pending = null;
             if (pending) sendQuestion(pending.question, pending.out);
@@ -205,7 +308,7 @@
             ai.out.removeAttribute('aria-busy');
             ai.state = 'ready';
         } else if (msg.type === 'unsupported') {
-            failModel('This needs a browser with WebGPU, such as a recent Chrome, Edge or Safari.');
+            failModel('This needs a browser with WebGPU, such as a recent Chrome, Edge, or Safari.');
         } else if (msg.type === 'error') {
             failModel();
         }
@@ -224,12 +327,17 @@
 
     function failModel(reason = "The model couldn't run in this browser.") {
         const target = ai.state === 'busy' ? ai.out : ai.status;
-        target.textContent = `${reason} The slash commands still work; try /help.`;
-        target.removeAttribute('aria-busy');
-        ai.worker.terminate();
-        ai.worker = null;
+        if (target) {
+            target.textContent = `${reason} The slash commands still work; try /help.`;
+            target.removeAttribute('aria-busy');
+        }
+        if (ai.worker) {
+            ai.worker.terminate();
+            ai.worker = null;
+        }
         ai.pending = null;
         ai.state = 'idle';
+        updateStatusBadge(null);
     }
 
     function closeAutocomplete() {
@@ -286,6 +394,8 @@
         if (commands[key]) {
             const html = commands[key].run();
             if (html !== null) appendTurn(val, html);
+        } else if (key.startsWith('/model ')) {
+            switchModel(key.slice(7).trim(), val);
         } else if (key === 'help') {
             appendTurn(val, commands['/help'].run());
         } else if (key === 'clear') {

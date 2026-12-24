@@ -388,6 +388,12 @@ html.light .ascii-logo-mobile {
     overflow-wrap: anywhere;
 }
 
+.ai-model-choices {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
 /* Quick slash chips */
 .slash-chips {
     display: flex;
