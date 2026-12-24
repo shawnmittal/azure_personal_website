@@ -46,8 +46,8 @@ const FACT_CARDS = [
     },
     {
         key: 'projects',
-        tags: ['project', 'repo', 'github', 'open-source', 'open source', 'built', 'code', 'fieldkit', 'dib-watch', 'dib', 'diarization', 'audio', 'speaker', 'offline', 'llm', 'supply', 'kubernetes'],
-        text: "Selected open-source projects (personal repos): (1) fieldkit — an offline, run-in-place local LLM bundle with a terminal assistant and offline Wikipedia in one folder (Shell/LLMs); (2) dib-watch — county-level defense industrial base supply-chain risk alerts fused from public feeds (Python/Kubernetes); (3) diarization — Shawn's audio project, a multi-user speaker diarization, transcription, and translation service built on open-weight models (Python/Audio).",
+        tags: ['project', 'repo', 'github', 'open-source', 'open source', 'built', 'code', 'fieldkit', 'dib-watch', 'dib', 'azure_personal_website', 'website', 'site', 'terminal', 'webgpu', 'flask', 'offline', 'llm', 'supply', 'kubernetes'],
+        text: 'Selected open-source projects (personal repos): (1) fieldkit (github.com/shawnmittal/fieldkit) — an offline, run-in-place local LLM bundle with a terminal assistant and offline Wikipedia in one folder (Shell/LLMs); (2) dib-watch (github.com/shawnmittal/dib-watch) — county-level defense industrial base supply-chain risk alerts fused from public feeds (Python/Kubernetes); (3) azure_personal_website (github.com/shawnmittal/azure_personal_website) — the source repository for shawnmittal.com, an Antigravity CLI-themed Flask site running an in-browser WebGPU LLM with a LoRA/DPO ONNX fine-tuning kit (Flask/WebGPU).',
     },
     {
         key: 'education',
