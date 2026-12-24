@@ -1,4 +1,5 @@
 (() => {
+    const workerUrl = new URL('llm-worker.js', document.currentScript.src);
     const root = document.documentElement;
     const transcript = document.getElementById('transcript');
     const input = document.getElementById('cmdInput');
@@ -44,10 +45,18 @@
     }
 
     const commands = {
+        '/ask': {
+            desc: 'Ask a tiny AI running in your browser',
+            run: () => {
+                ask('');
+                return null;
+            },
+        },
         '/help': {
             desc: 'List available commands',
             run: () =>
-                '<p>Available commands: <strong>/about</strong>, <strong>/projects</strong>, <strong>/experience</strong>, <strong>/education</strong>, <strong>/offline</strong>, <strong>/contact</strong>, <strong>/theme</strong>, <strong>/clear</strong>, <strong>/reset</strong>.</p>' +
+                '<p>Available commands: <strong>/ask</strong>, <strong>/about</strong>, <strong>/projects</strong>, <strong>/experience</strong>, <strong>/education</strong>, <strong>/offline</strong>, <strong>/contact</strong>, <strong>/theme</strong>, <strong>/clear</strong>, <strong>/reset</strong>.</p>' +
+                '<p>Or just type a question to ask the in-browser AI (<strong>Esc</strong> stops an answer).</p>' +
                 '<p>Tips: press <strong>/</strong> to focus the prompt, <strong>Tab</strong> to autocomplete, and <strong>↑/↓</strong> for history.</p>',
         },
         '/about': {
@@ -120,6 +129,107 @@
             `<div class="turn-out">${bodyHtml}</div>`;
         transcript.appendChild(section);
         section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return section.querySelector('.turn-out');
+    }
+
+    // --- In-browser AI (static/js/llm-worker.js) ---
+    // Nothing is downloaded until the visitor presses the load button.
+    const AI_DISCLAIMER =
+        'Answers come from a tiny AI model running in your browser and may be wrong.';
+    const ai = { state: 'idle', worker: null, out: null, status: null, pending: null, text: '' };
+
+    function ask(question) {
+        const label = question || '/ask';
+        if (ai.state === 'ready') {
+            if (question) sendQuestion(question, appendTurn(label, ''));
+            else appendTurn(label, '<p>The model is loaded. Type a question and press Enter.</p>');
+        } else if (ai.state === 'busy') {
+            appendTurn(label, '<p>Still answering the last question. Press <strong>Esc</strong> to stop it.</p>');
+        } else if (ai.state === 'loading') {
+            const out = appendTurn(label, '<p class="ai-status">Model is still loading…</p>');
+            ai.status = out.querySelector('.ai-status');
+            if (question) ai.pending = { question, out };
+        } else {
+            offerModel(question, label);
+        }
+    }
+
+    function offerModel(question, label) {
+        const out = appendTurn(
+            label,
+            `<p>${AI_DISCLAIMER}</p>` +
+                '<p class="ai-status"><button class="slash-chip" type="button">Load model (about 300 MB, cached after the first time)</button></p>'
+        );
+        const status = out.querySelector('.ai-status');
+        const button = status.querySelector('button');
+        button.addEventListener('click', () => {
+            if (ai.state !== 'idle') {
+                status.textContent = 'The model is already loading or loaded.';
+                return;
+            }
+            ai.pending = question ? { question, out } : null;
+            loadModel(status);
+            input.focus();
+        });
+        button.focus();
+    }
+
+    function loadModel(status) {
+        ai.state = 'loading';
+        ai.status = status;
+        status.textContent = 'Starting…';
+        ai.worker = new Worker(workerUrl, { type: 'module' });
+        ai.worker.addEventListener('message', ({ data }) => onWorkerMessage(data));
+        ai.worker.addEventListener('error', () => failModel());
+        ai.worker.postMessage({ type: 'load' });
+    }
+
+    function onWorkerMessage(msg) {
+        if (msg.type === 'progress') {
+            const pct = Math.min(100, Math.floor((msg.loaded / msg.total) * 100));
+            const filled = Math.floor(pct / 5);
+            ai.status.textContent =
+                pct < 100 ? `[${'█'.repeat(filled)}${'░'.repeat(20 - filled)}] ${pct}%` : 'Warming up…';
+        } else if (msg.type === 'ready') {
+            ai.state = 'ready';
+            ai.status.textContent = 'Model ready, running on your device.';
+            const pending = ai.pending;
+            ai.pending = null;
+            if (pending) sendQuestion(pending.question, pending.out);
+        } else if (msg.type === 'token') {
+            ai.text += msg.text;
+            ai.out.textContent = ai.text.trimStart();
+            ai.out.scrollIntoView({ block: 'nearest' });
+        } else if (msg.type === 'done') {
+            if (!ai.text.trim()) ai.out.textContent = '(no answer)';
+            ai.out.removeAttribute('aria-busy');
+            ai.state = 'ready';
+        } else if (msg.type === 'unsupported') {
+            failModel('This needs a browser with WebGPU, such as a recent Chrome, Edge or Safari.');
+        } else if (msg.type === 'error') {
+            failModel();
+        }
+    }
+
+    function sendQuestion(question, out) {
+        ai.state = 'busy';
+        ai.text = '';
+        ai.out = document.createElement('p');
+        ai.out.className = 'ai-answer';
+        ai.out.setAttribute('aria-busy', 'true');
+        ai.out.textContent = 'Thinking…';
+        out.appendChild(ai.out);
+        ai.worker.postMessage({ type: 'ask', question });
+    }
+
+    function failModel(reason = "The model couldn't run in this browser.") {
+        const target = ai.state === 'busy' ? ai.out : ai.status;
+        target.textContent = `${reason} The slash commands still work; try /help.`;
+        target.removeAttribute('aria-busy');
+        ai.worker.terminate();
+        ai.worker = null;
+        ai.pending = null;
+        ai.state = 'idle';
     }
 
     function closeAutocomplete() {
@@ -190,6 +300,10 @@
             appendTurn(val, commands['/about'].run());
         } else if (key === 'cat contact.txt') {
             appendTurn(val, commands['/contact'].run());
+        } else if (key.startsWith('/ask ')) {
+            ask(val.slice(5).trim());
+        } else if (!key.startsWith('/')) {
+            ask(val);
         } else {
             appendTurn(
                 val,
@@ -254,6 +368,7 @@
 
         if (e.key === 'Escape') {
             closeAutocomplete();
+            if (ai.state === 'busy') ai.worker.postMessage({ type: 'stop' });
         }
     });
 
