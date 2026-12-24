@@ -99,7 +99,7 @@
                 '<p>' +
                 '<a href="https://github.com/shawnmittal/fieldkit" target="_blank" rel="noopener noreferrer">fieldkit ↗</a> (offline, run-in-place local LLM bundle) · ' +
                 '<a href="https://github.com/shawnmittal/dib-watch" target="_blank" rel="noopener noreferrer">dib-watch ↗</a> (county-level defense supply-chain risk alerts) · ' +
-                '<a href="https://github.com/shawnmittal/diarization" target="_blank" rel="noopener noreferrer">diarization ↗</a> (multi-user speaker diarization &amp; transcription).' +
+                '<a href="https://github.com/shawnmittal/azure_personal_website" target="_blank" rel="noopener noreferrer">azure_personal_website ↗</a> (this terminal site + in-browser WebGPU LLM &amp; fine-tuning kit).' +
                 '</p>',
         },
         '/experience': {

@@ -319,7 +319,7 @@ html.light .ascii-logo-mobile {
 
 .proj-row {
     display: grid;
-    grid-template-columns: 148px 1fr auto;
+    grid-template-columns: 212px 1fr auto;
     gap: 12px;
     align-items: baseline;
     padding: 8px 12px;

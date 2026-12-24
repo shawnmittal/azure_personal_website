@@ -56,7 +56,7 @@ python3 finetune/build_dataset.py
 * **`data/sft_train.jsonl` (`535` examples)**:
   * `single_fact`: `113` (current Google role, Fairfax VA, skills, Microsoft Federal, Booz Allen / DTRA-OI, USAF Air Staff, U.S. Navy NSWCCD, Virginia Tech B.S./M.S., offline hobbies, contact links)
   * `career_trace`: `61` (chronological, reverse-chronological, and multi-hop transitions—every full trace includes all 5 organizations and never skips Microsoft)
-  * `projects`: `58` (`fieldkit`, `dib-watch`, `diarization` + scoped technical boundary queries)
+  * `projects`: `58` (`fieldkit`, `dib-watch`, `azure_personal_website` + scoped technical boundary queries)
   * `recruiter_fit`: `37` (MLOps, distributed data systems, defense/federal mission fit, engineering leadership)
   * `greeting_meta`: `24` (concise terminal greetings & assistant scope)
   * `counterfactual`: `95` (`17.76%` — perturbed system-prompt cities, dates, companies, degrees, and projects, including counterfactual abstentions)
