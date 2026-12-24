@@ -381,6 +381,13 @@ html.light .ascii-logo-mobile {
     margin-bottom: 3px;
 }
 
+/* In-browser AI answers */
+.ai-answer {
+    color: var(--t-fg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* Quick slash chips */
 .slash-chips {
     display: flex;

@@ -160,6 +160,7 @@
 
                 <!-- Quick Slash Command Chips -->
                 <div class="slash-chips" role="group" aria-label="Quick commands">
+                    <button class="slash-chip" type="button" data-cmd="/ask">/ask</button>
                     <button class="slash-chip" type="button" data-cmd="/help">/help</button>
                     <button class="slash-chip" type="button" data-cmd="/offline">/offline</button>
                     <button class="slash-chip" type="button" data-cmd="/contact">/contact</button>
@@ -180,8 +181,9 @@
                             autocorrect="off"
                             autocapitalize="off"
                             spellcheck="false"
-                            aria-label="Enter a slash command"
-                            placeholder="Try /offline, /contact, /theme, /help — or type a command..."
+                            aria-label="Ask a question or enter a slash command"
+                            maxlength="300"
+                            placeholder="Ask about Shawn, or type / for commands..."
                         />
                         <span class="enter-hint" aria-hidden="true">↵ Enter</span>
                     </div>
