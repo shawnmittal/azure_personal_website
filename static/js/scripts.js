@@ -45,14 +45,24 @@
             .replace(/"/g, '&quot;');
     }
 
+    const ua = navigator.userAgent || '';
+    const isConstrainedDevice =
+        /iPhone|iPad|iPod|Android/i.test(ua) ||
+        (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1) ||
+        (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory < 6);
+
     const MODEL_TIERS = {
         fast: {
-            title: 'Load Fast (~255 MB · LFM2.5-350M)',
+            title: isConstrainedDevice
+                ? 'Load AI Model (~255 MB · LFM2.5-350M)'
+                : 'Load Fast (~255 MB · LFM2.5-350M)',
             short: 'LFM2.5-350M (~255 MB, fastest)',
+            desktopOnly: false,
         },
         accurate: {
             title: 'Load Accurate (~763 MB · Gemma 3 1B)',
             short: 'Gemma 3 1B (~763 MB, highest accuracy)',
+            desktopOnly: true,
         },
     };
 
@@ -191,10 +201,25 @@
         }
     }
 
+    // If a previous model load triggered a mobile OS tab kill (Jetsam), clear the breadcrumb and let the visitor know.
+    try {
+        const crashedTier = sessionStorage.getItem('shawnmittal-ai-loading');
+        if (crashedTier) {
+            sessionStorage.removeItem('shawnmittal-ai-loading');
+            appendTurn(
+                '/model',
+                '<p>The browser ran out of tab memory while initializing the model and reloaded the page. On mobile devices, stick to <strong>/model fast</strong> (~255 MB) or use the instant slash commands (<strong>/help</strong>).</p>'
+            );
+        }
+    } catch (_) {
+        // Ignore storage errors
+    }
+
     function renderChoiceButtons(statusEl, onPick) {
         const wrap = document.createElement('span');
         wrap.className = 'ai-model-choices';
         Object.entries(MODEL_TIERS).forEach(([tierKey, info]) => {
+            if (info.desktopOnly && isConstrainedDevice) return;
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'slash-chip';
@@ -209,9 +234,12 @@
     }
 
     function offerModel(question, label) {
+        const mobileNote = isConstrainedDevice
+            ? ' (Gemma 3 1B is desktop-only due to mobile browser memory limits.)'
+            : '';
         const out = appendTurn(
             label,
-            `<p>${AI_DISCLAIMER} Cached in your browser after the first download.</p><p class="ai-status"></p>`
+            `<p>${AI_DISCLAIMER} Cached in your browser after the first download.${mobileNote}</p><p class="ai-status"></p>`
         );
         const status = out.querySelector('.ai-status');
         renderChoiceButtons(status, (tierKey) => {
@@ -229,7 +257,14 @@
         if (!MODEL_TIERS[tierKey]) {
             appendTurn(
                 cmdLabel,
-                '<p>Unknown model tier. Choose <strong>/model fast</strong> (~255 MB LFM2.5-350M) or <strong>/model accurate</strong> (~763 MB Gemma 3 1B).</p>'
+                '<p>Unknown model tier. Choose <strong>/model fast</strong> (~255 MB LFM2.5-350M) or <strong>/model accurate</strong> (~763 MB Gemma 3 1B, desktop only).</p>'
+            );
+            return;
+        }
+        if (MODEL_TIERS[tierKey].desktopOnly && isConstrainedDevice) {
+            appendTurn(
+                cmdLabel,
+                '<p><strong>Gemma 3 1B (~763 MB)</strong> exceeds mobile browser per-tab memory limits (~1.4 GB on iPhone/iPad) when unpacking weights after download, crashing the tab. Use <strong>/model fast</strong> (~255 MB LFM2.5-350M) on mobile or open on desktop for Gemma 3 1B.</p>'
             );
             return;
         }
@@ -277,11 +312,24 @@
         ai.state = 'loading';
         ai.tier = tierKey;
         ai.status = status;
+        try {
+            sessionStorage.setItem('shawnmittal-ai-loading', tierKey);
+        } catch (_) {
+            // Ignore storage errors
+        }
         status.textContent = `Starting ${MODEL_TIERS[tierKey].short}…`;
         ai.worker = new Worker(workerUrl, { type: 'module' });
         ai.worker.addEventListener('message', ({ data }) => onWorkerMessage(data));
         ai.worker.addEventListener('error', () => failModel());
         ai.worker.postMessage({ type: 'load', tier: tierKey });
+    }
+
+    function clearLoadingBreadcrumb() {
+        try {
+            sessionStorage.removeItem('shawnmittal-ai-loading');
+        } catch (_) {
+            // Ignore storage errors
+        }
     }
 
     function onWorkerMessage(msg) {
@@ -291,6 +339,7 @@
             ai.status.textContent =
                 pct < 100 ? `[${'█'.repeat(filled)}${'░'.repeat(20 - filled)}] ${pct}%` : 'Compiling WebGPU shaders…';
         } else if (msg.type === 'ready') {
+            clearLoadingBreadcrumb();
             ai.state = 'ready';
             ai.tier = msg.tier;
             ai.label = msg.label;
@@ -307,6 +356,8 @@
             if (!ai.text.trim()) ai.out.textContent = '(no answer)';
             ai.out.removeAttribute('aria-busy');
             ai.state = 'ready';
+        } else if (msg.type === 'too_large') {
+            failModel(msg.reason);
         } else if (msg.type === 'unsupported') {
             failModel('This needs a browser with WebGPU, such as a recent Chrome, Edge, or Safari.');
         } else if (msg.type === 'error') {
@@ -326,6 +377,7 @@
     }
 
     function failModel(reason = "The model couldn't run in this browser.") {
+        clearLoadingBreadcrumb();
         const target = ai.state === 'busy' ? ai.out : ai.status;
         if (target) {
             target.textContent = `${reason} The slash commands still work; try /help.`;
