@@ -12,16 +12,24 @@ const MODELS = {
         revision: '7dd4999565b0342c381ba90a3d8fc467d6df19c4',
         badge: 'lfm2.5-350m',
         label: 'LFM2.5-350M (~255 MB)',
+        desktopOnly: false,
     },
     accurate: {
         id: 'onnx-community/gemma-3-1b-it-ONNX-GQA',
         revision: 'd8ea201246f6ce6f94e4dbb1d8354bdd1d6732a0',
         badge: 'gemma-3-1b',
         label: 'Gemma 3 1B (~763 MB)',
+        desktopOnly: true,
     },
     // After running finetune/train_and_export.py --push-to-hub, swap fast or add custom:
-    // custom: { id: 'shawnmittal/shawn-web-lfm2.5-350m-q4f16-onnx', revision: '<40-char-sha>', badge: 'shawn-ft', label: 'Fine-tuned 350M' },
+    // custom: { id: 'shawnmittal/shawn-web-lfm2.5-350m-q4f16-onnx', revision: '<40-char-sha>', badge: 'shawn-ft', label: 'Fine-tuned 350M', desktopOnly: false },
 };
+
+const ua = self.navigator?.userAgent || '';
+const IS_CONSTRAINED_DEVICE =
+    /iPhone|iPad|iPod|Android/i.test(ua) ||
+    (/Macintosh/i.test(ua) && (self.navigator?.maxTouchPoints || 0) > 1) ||
+    (typeof self.navigator?.deviceMemory === 'number' && self.navigator.deviceMemory < 6);
 
 // Topic-tagged fact cards. Keep in sync with templates/index.html and finetune/facts.json.
 // Cards matching the visitor's query are placed LAST in the system prompt for strongest recency attention.
@@ -111,6 +119,25 @@ async function load(tier = 'fast') {
     if (!adapter) {
         self.postMessage({ type: 'unsupported' });
         return;
+    }
+
+    // 763 MB 1B weights spike past ~1.8-2.2 GB during arrayBuffer -> Cache.put -> ORT WebGPU init,
+    // which triggers an uncatchable iOS Jetsam tab kill (~1.4 GB limit) right as download hits 100%.
+    if (spec.desktopOnly && (IS_CONSTRAINED_DEVICE || adapter.limits.maxBufferSize < 536_870_912)) {
+        self.postMessage({
+            type: 'too_large',
+            reason: 'Gemma 3 1B (~763 MB) exceeds mobile browser tab memory limits (~1.4 GB on iOS). Use /model fast (~255 MB) on phones and tablets.',
+        });
+        return;
+    }
+
+    if (generator?.dispose) {
+        try {
+            await generator.dispose();
+        } catch (_) {
+            // Ignore disposal errors before loading replacement session
+        }
+        generator = null;
     }
 
     const dtype = adapter.features.has('shader-f16') ? 'q4f16' : 'q4';
