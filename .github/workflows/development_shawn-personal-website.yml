@@ -45,6 +45,7 @@ jobs:
             .
             !venv/
             !finetune/
+            !README.md
             !**/__pycache__/
 
   deploy:
